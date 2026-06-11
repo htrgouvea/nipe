@@ -86,6 +86,25 @@ subtest 'returns the last status payload after exhausting retries' => sub {
 	is($status_calls, $RETRY_BUDGET, 'uses the configured retry budget');
 };
 
+subtest 'routes traffic through the nipe tor instance only' => sub {
+	plan tests => 4;
+
+	@status_responses = ("\n\r[+] Status: true \n\r[+] Ip: 203.0.113.10\n\n");
+	@system_calls     = ();
+
+	Nipe::Component::Engine::Start->new();
+
+	my ($owner)  = grep { $system_calls[$_] eq 'iptables -t nat -A OUTPUT -m owner --uid debian-tor -j RETURN' } 0 .. $#system_calls;
+	my ($catch)  = grep { $system_calls[$_] eq 'iptables -t nat -A OUTPUT -p tcp -j REDIRECT --to-ports 9051' } 0 .. $#system_calls;
+	my ($reject) = grep { $system_calls[$_] eq 'iptables -t filter -A OUTPUT -j REJECT' } 0 .. $#system_calls;
+	my ($tor)    = grep { $system_calls[$_] =~ m/^tor[ ]-f[ ]/sm } 0 .. $#system_calls;
+
+	ok(defined $owner && defined $catch && $owner < $catch, 'the tor user rule precedes the catch-all redirect');
+	ok(defined $reject, 'rejects everything that is not redirected');
+	ok(defined $tor && $tor > $reject, 'starts tor only after the rules are in place');
+	is(scalar(grep { m/systemctl|init[.]d|sv[ ]start/sm } @system_calls), 0, 'does not launch a second tor through the service manager');
+};
+
 done_testing();
 
 1;

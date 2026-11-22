@@ -7,6 +7,7 @@ use Try::Tiny;
 use lib './lib/';
 use Nipe::Component::Engine::Stop;
 use Nipe::Component::Engine::Start;
+use Nipe::Component::Engine::Newnym;
 use Nipe::Component::Utils::Status;
 use Nipe::Component::Utils::Helper;
 use Nipe::Network::Restart;
@@ -28,6 +29,7 @@ sub main {
             start   => 'Nipe::Component::Engine::Start',
             status  => 'Nipe::Component::Utils::Status',
             restart => 'Nipe::Network::Restart',
+            newnym  => 'Nipe::Component::Engine::Newnym',
             install => 'Nipe::Network::Install',
             help    => 'Nipe::Component::Utils::Helper'
         };

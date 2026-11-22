@@ -135,6 +135,46 @@ subtest 'maps OpenSUSE systems from the ID_LIKE field' => sub {
 	);
 };
 
+subtest 'prefers the ID field over the ID_LIKE family' => sub {
+	plan tests => 1;
+
+	%mock_params = (
+		ID      => 'centos',
+		ID_LIKE => 'rhel fedora',
+	);
+
+	my %device = Nipe::Component::Utils::Device->new();
+
+	is_deeply(
+		\%device,
+		{
+			username     => 'tor',
+			distribution => 'centos',
+		},
+		'does not fall through to Fedora on CentOS'
+	);
+};
+
+subtest 'maps RHEL rebuilds to the CentOS settings' => sub {
+	plan tests => 1;
+
+	%mock_params = (
+		ID      => 'rocky',
+		ID_LIKE => 'rhel centos fedora',
+	);
+
+	my %device = Nipe::Component::Utils::Device->new();
+
+	is_deeply(
+		\%device,
+		{
+			username     => 'tor',
+			distribution => 'centos',
+		},
+		'returns CentOS-specific settings'
+	);
+};
+
 done_testing();
 
 1;

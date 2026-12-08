@@ -1,5 +1,5 @@
 requires 'IO::Socket::SSL', '2.099';
-requires 'JSON', '4.11';
+requires 'JSON', '4.12';
 requires 'Try::Tiny',           '0.32';
 requires 'Config::Simple',      '4.58';
 requires 'Test::MockModule', 'v0.185.3';

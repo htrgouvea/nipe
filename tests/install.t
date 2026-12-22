@@ -62,12 +62,12 @@ subtest 'installs the dependencies with the distribution package manager' => sub
     plan tests => 6;
 
     my %expected = (
-        debian   => 'apt-get install -y tor iptables',
-        fedora   => 'dnf install -y tor iptables',
-        centos   => 'yum -y install epel-release tor iptables',
-        void     => 'xbps-install -y tor iptables',
-        arch     => 'pacman -S --noconfirm tor iptables',
-        opensuse => 'zypper install -y tor iptables',
+        debian   => 'apt-get install -y tor iptables curl',
+        fedora   => 'dnf install -y tor iptables curl',
+        centos   => 'yum -y install epel-release tor iptables curl',
+        void     => 'xbps-install -y tor iptables curl',
+        arch     => 'pacman -S --noconfirm tor iptables curl',
+        opensuse => 'zypper install -y tor iptables curl',
     );
 
     foreach my $distribution (sort keys %expected) {

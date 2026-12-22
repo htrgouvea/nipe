@@ -12,9 +12,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     cpanminus \
     tor \
     iptables \
-    libssl-dev \
-    libnet-ssleay-perl \
-    libcrypt-ssleay-perl \
+    curl \
  && rm -rf /var/lib/apt/lists/*
 
 RUN install -d -o debian-tor -g debian-tor -m 700 \

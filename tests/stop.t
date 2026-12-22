@@ -131,6 +131,16 @@ subtest 'flushes the IPv6 chains when the kernel supports IPv6' => sub {
     ok((grep { $_ eq 'ip6tables -t filter -F OUTPUT' } @ipv6_calls), 'flushes the IPv6 filter table');
 };
 
+subtest 'kills the tor instance started from the nipe config' => sub {
+    plan tests => 1;
+
+    %device = (username => 'tor', distribution => 'arch');
+
+    run_stop(init_script => $missing_path, ipv6_path => $missing_path);
+
+    ok((grep { $_ eq q{pkill -f '[.]configs/.*-torrc' 2>/dev/null} } @system_calls), 'stops the tor -f daemon');
+};
+
 done_testing();
 
 1;

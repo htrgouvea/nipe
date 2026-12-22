@@ -1,32 +1,35 @@
 package Nipe::Component::Engine::Start {
 	use strict;
 	use warnings;
+	use FindBin;
+	use Readonly;
 	use Nipe::Component::Utils::Device;
 	use Nipe::Component::Utils::Status;
-    use Nipe::Component::Engine::Stop;
 
-	our $VERSION = '0.0.7';
+	our $VERSION = '0.0.8';
+
+	Readonly my $STATUS_ATTEMPTS => 45;
 
 	sub new {
-        my $stop          = Nipe::Component::Engine::Stop -> new();
 		my %device        = Nipe::Component::Utils::Device -> new();
 		my $dns_port      = '9061';
 		my $transfer_port = '9051';
 		my @table         = qw(nat filter);
 		my $network       = '10.66.0.0/255.255.0.0';
-		my $network_ipv6  = 'fd00::/8';
-		my $start_tor     = 'systemctl start tor';
+		my $torrc         = "$FindBin::RealBin/.configs/$device{distribution}-torrc";
 
-		if ($device{distribution} eq 'void') {
-			$start_tor = 'sv start tor > /dev/null';
+		_run_command(q{pkill -f '[.]configs/.*-torrc' 2>/dev/null});
+
+		_run_command('mkdir -p /run/nipe');
+
+		if (! -e '/run/nipe/iptables.rules') {
+			_run_command('iptables-save > /run/nipe/iptables.rules');
+			_run_command('ip6tables-save > /run/nipe/ip6tables.rules 2>/dev/null');
 		}
 
-		if ($device{distribution} ne 'void' && -e '/etc/init.d/tor') {
-			$start_tor = '/etc/init.d/tor start > /dev/null';
-		}
-
-		system "tor -f .configs/$device{distribution}-torrc > /dev/null";
-		system $start_tor;
+		_run_command('mkdir -p /run/tor /var/log/tor /var/lib/tor');
+		_run_command("chown $device{username}:$device{username} /run/tor /var/log/tor /var/lib/tor");
+		_run_command('chmod 700 /run/tor');
 
 		foreach my $table (@table) {
 			my $target = 'ACCEPT';
@@ -35,99 +38,78 @@ package Nipe::Component::Engine::Start {
 				$target = 'RETURN';
 			}
 
-			system "iptables -t $table -F OUTPUT";
-			system "iptables -t $table -A OUTPUT -m state --state ESTABLISHED -j $target";
-			system "iptables -t $table -A OUTPUT -m owner --uid $device{username} -j $target";
+			_run_command("iptables -t $table -F OUTPUT");
+			_run_command("iptables -t $table -A OUTPUT -m state --state ESTABLISHED -j $target");
+			_run_command("iptables -t $table -A OUTPUT -m owner --uid $device{username} -j $target");
 
 			my $match_dns_port = $dns_port;
 
 			if ($table eq 'nat') {
-				$target = "REDIRECT --to-ports $dns_port";
+				$target         = "REDIRECT --to-ports $dns_port";
 				$match_dns_port = '53';
 			}
 
-			system "iptables -t $table -A OUTPUT -p udp --dport $match_dns_port -j $target";
-			system "iptables -t $table -A OUTPUT -p tcp --dport $match_dns_port -j $target";
+			_run_command("iptables -t $table -A OUTPUT -p udp --dport $match_dns_port -j $target");
+			_run_command("iptables -t $table -A OUTPUT -p tcp --dport $match_dns_port -j $target");
 
 			if ($table eq 'nat') {
 				$target = "REDIRECT --to-ports $transfer_port";
 			}
 
-			system "iptables -t $table -A OUTPUT -d $network -p tcp -j $target";
+			_run_command("iptables -t $table -A OUTPUT -d $network -p tcp -j $target");
 
 			if ($table eq 'nat') {
 				$target = 'RETURN';
 			}
 
-			system "iptables -t $table -A OUTPUT -d 127.0.0.1/8    -j $target";
-			system "iptables -t $table -A OUTPUT -d 192.168.0.0/16 -j $target";
-			system "iptables -t $table -A OUTPUT -d 172.16.0.0/12  -j $target";
-			system "iptables -t $table -A OUTPUT -d 10.0.0.0/8     -j $target";
+			_run_command("iptables -t $table -A OUTPUT -d 127.0.0.1/8    -j $target");
+			_run_command("iptables -t $table -A OUTPUT -d 192.168.0.0/16 -j $target");
+			_run_command("iptables -t $table -A OUTPUT -d 172.16.0.0/12  -j $target");
+			_run_command("iptables -t $table -A OUTPUT -d 10.0.0.0/8     -j $target");
 
 			if ($table eq 'nat') {
 				$target = "REDIRECT --to-ports $transfer_port";
 			}
 
-			system "iptables -t $table -A OUTPUT -p tcp -j $target";
+			_run_command("iptables -t $table -A OUTPUT -p tcp -j $target");
 		}
 
-		system 'iptables -t filter -A OUTPUT -p udp -j REJECT';
-		system 'iptables -t filter -A OUTPUT -p icmp -j REJECT';
+		_run_command('iptables -t filter -A OUTPUT -j REJECT');
 
 		if (-d '/proc/sys/net/ipv6') {
-			foreach my $table (@table) {
-				my $target = 'ACCEPT';
-
-				if ($table eq 'nat') {
-					$target = 'RETURN';
-				}
-
-				system "ip6tables -t $table -F OUTPUT";
-				system "ip6tables -t $table -A OUTPUT -m state --state ESTABLISHED -j $target";
-				system "ip6tables -t $table -A OUTPUT -m owner --uid $device{username} -j $target";
-
-				my $match_dns_port = $dns_port;
-
-				if ($table eq 'nat') {
-					$target = "REDIRECT --to-ports $dns_port";
-					$match_dns_port = '53';
-				}
-
-				system "ip6tables -t $table -A OUTPUT -p udp --dport $match_dns_port -j $target";
-				system "ip6tables -t $table -A OUTPUT -p tcp --dport $match_dns_port -j $target";
-
-				if ($table eq 'nat') {
-					$target = "REDIRECT --to-ports $transfer_port";
-				}
-
-				system "ip6tables -t $table -A OUTPUT -d $network_ipv6 -p tcp -j $target";
-
-				if ($table eq 'nat') {
-					$target = 'RETURN';
-				}
-
-				system "ip6tables -t $table -A OUTPUT -d ::1/128      -j $target";
-				system "ip6tables -t $table -A OUTPUT -d fc00::/7     -j $target";
-				system "ip6tables -t $table -A OUTPUT -d fe80::/10    -j $target";
-
-				if ($table eq 'nat') {
-					$target = "REDIRECT --to-ports $transfer_port";
-				}
-
-				system "ip6tables -t $table -A OUTPUT -p tcp -j $target";
-			}
-
-			system 'ip6tables -t filter -A OUTPUT -p udp -j REJECT';
-			system 'ip6tables -t filter -A OUTPUT -p icmpv6 -j REJECT';
+			_run_command('ip6tables -t nat -F OUTPUT');
+			_run_command('ip6tables -t filter -F OUTPUT');
+			_run_command('ip6tables -t filter -A OUTPUT -o lo -j ACCEPT');
+			_run_command('ip6tables -t filter -A OUTPUT -j REJECT');
 		}
 
-		my $status = Nipe::Component::Utils::Status -> new();
+		_run_command('conntrack -F > /dev/null 2>&1');
 
-		if ($status =~ /true/sm) {
-			return 1;
+		_run_command("tor -f $torrc > /dev/null");
+
+		my $status;
+
+		foreach (1 .. $STATUS_ATTEMPTS) {
+			$status = Nipe::Component::Utils::Status -> new();
+
+			if ($status =~ /true/sm) {
+				return 1;
+			}
+
+			_pause();
 		}
 
 		return $status;
+	}
+
+	sub _run_command {
+		my ($command) = @_;
+
+		return system $command;
+	}
+
+	sub _pause {
+		return sleep 1;
 	}
 }
 
